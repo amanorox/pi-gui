@@ -124,6 +124,7 @@ export type AppTheme = 'dark' | 'light';
 export interface AppSettings {
   theme: AppTheme;
   workspacePath: string;
+  recentProjects: string[];
   piCliPath: string; // empty = auto-detect
   shellPreference: ShellPreference;
   customShellPath: string;
@@ -139,6 +140,7 @@ export interface AppSettings {
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   theme: 'dark',
   workspacePath: '',
+  recentProjects: [],
   piCliPath: '',
   shellPreference: 'auto',
   customShellPath: '',

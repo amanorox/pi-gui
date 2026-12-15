@@ -233,6 +233,10 @@ export const App: React.FC = () => {
       useInspectorStore.getState().appendLog(entry);
     });
 
+    const unsubWorkspace = window.piApi.onWorkspaceChanged((data) => {
+      void applyBootstrap(data);
+    });
+
     void window.piApi.bootstrap().then((data) => applyBootstrap(data));
 
     return () => {
@@ -242,6 +246,7 @@ export const App: React.FC = () => {
       unsubFs();
       unsubDiff();
       unsubLog();
+      unsubWorkspace();
     };
   }, [applyBootstrap, syncSessionStateAndStats]);
 

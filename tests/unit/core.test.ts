@@ -4,6 +4,11 @@ import { attachStrictJsonlReader, writeStrictJsonl } from '../../src/main/rpc/js
 import { detectLineEnding, normalizeLineEnding } from '../../src/main/fs/file-io-service';
 import { revertSingleHunk, acceptSingleHunk } from '../../src/main/fs/diff-service';
 import { applyAssistantDelta } from '../../src/shared/stream-utils';
+import {
+  MAX_RECENT_PROJECTS,
+  recordRecentProject,
+  removeRecentProject
+} from '../../src/main/config/recent-projects';
 
 describe('Strict JSONL stream reader', () => {
   it('splits ONLY on LF and preserves U+2028 / U+2029 inside JSON strings', async () => {
@@ -78,5 +83,48 @@ describe('Delta-only message_update reconstruction', () => {
       name: 'read',
       arguments: { path: 'SPEC.md' }
     });
+  });
+});
+
+describe('Recent projects history', () => {
+  it('records most recent project first, deduplicates, and caps at 5', () => {
+    let recent: string[] = [];
+    const projects = [
+      'C:\\proj\\one',
+      'C:\\proj\\two',
+      'C:\\proj\\three',
+      'C:\\proj\\four',
+      'C:\\proj\\five',
+      'C:\\proj\\six'
+    ];
+
+    for (const p of projects) {
+      recent = recordRecentProject(recent, p, MAX_RECENT_PROJECTS, 'win32');
+    }
+
+    expect(recent).toHaveLength(5);
+    expect(recent).toEqual([
+      'C:\\proj\\six',
+      'C:\\proj\\five',
+      'C:\\proj\\four',
+      'C:\\proj\\three',
+      'C:\\proj\\two'
+    ]);
+
+    // Re-opening an existing entry (with different casing on win32) moves it to front without duplicating
+    recent = recordRecentProject(recent, 'c:\\proj\\three', MAX_RECENT_PROJECTS, 'win32');
+    expect(recent).toHaveLength(5);
+    expect(recent[0]).toBe('c:\\proj\\three');
+    expect(recent.slice(1)).toEqual([
+      'C:\\proj\\six',
+      'C:\\proj\\five',
+      'C:\\proj\\four',
+      'C:\\proj\\two'
+    ]);
+  });
+
+  it('removes a project path case-insensitively on win32', () => {
+    const recent = ['C:\\proj\\alpha', 'C:\\proj\\beta'];
+    expect(removeRecentProject(recent, 'c:\\proj\\ALPHA', 'win32')).toEqual(['C:\\proj\\beta']);
   });
 });

@@ -19,7 +19,9 @@ import type {
   ThinkingLevel
 } from '@shared/rpc-types';
 import { SettingsStore } from './config/settings-store';
+import { recordRecentProject, removeRecentProject } from './config/recent-projects';
 import { PiConfigService } from './config/pi-config-service';
+import { updateApplicationMenu } from './menu';
 import { DiffService } from './fs/diff-service';
 import { readWorkspaceFile, writeWorkspaceFilePreservingEOL } from './fs/file-io-service';
 import { FileTreeService } from './fs/file-tree-service';
@@ -84,8 +86,71 @@ export function registerIpcHandlers(
     sendToRenderer(IPC_CHANNELS.EVENT_FS_CHANGED, payload);
   });
 
+  async function openProjectFolderDialog(): Promise<string | null> {
+    const win = getWindow();
+    const opts: Electron.OpenDialogOptions = {
+      properties: ['openDirectory'],
+      title: 'プロジェクトフォルダを選択'
+    };
+    const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+    if (res.canceled || res.filePaths.length === 0) {
+      return null;
+    }
+    return res.filePaths[0];
+  }
+
+  function refreshMenu(recentProjects: readonly string[]): void {
+    updateApplicationMenu({
+      recentProjects,
+      onOpenProject: () => {
+        void (async () => {
+          const selectedPath = await openProjectFolderDialog();
+          if (!selectedPath) return;
+          const data = await startWorkspace(selectedPath);
+          sendToRenderer(IPC_CHANNELS.EVENT_WORKSPACE_CHANGED, data);
+        })();
+      },
+      onOpenRecentProject: (projectPath: string) => {
+        void (async () => {
+          try {
+            const stat = await fs.stat(projectPath);
+            if (!stat.isDirectory()) {
+              throw new Error('Not a directory');
+            }
+          } catch {
+            const updated = removeRecentProject(
+              services.settingsStore.get().recentProjects,
+              projectPath
+            );
+            await services.settingsStore.update({ recentProjects: updated });
+            refreshMenu(updated);
+            dialog.showErrorBox(
+              'Project Not Found',
+              `The project directory could not be found:\n${projectPath}`
+            );
+            return;
+          }
+
+          const data = await startWorkspace(projectPath);
+          sendToRenderer(IPC_CHANNELS.EVENT_WORKSPACE_CHANGED, data);
+        })();
+      },
+      onClearRecentProjects: () => {
+        void (async () => {
+          await services.settingsStore.update({ recentProjects: [] });
+          refreshMenu([]);
+        })();
+      }
+    });
+  }
+
+  refreshMenu(services.settingsStore.get().recentProjects);
+
   async function startWorkspace(workspacePath: string): Promise<WorkspaceBootstrapData> {
-    const settings = await services.settingsStore.update({ workspacePath });
+    const currentSettings = services.settingsStore.get();
+    const recentProjects = recordRecentProject(currentSettings.recentProjects, workspacePath);
+    const settings = await services.settingsStore.update({ workspacePath, recentProjects });
+    refreshMenu(settings.recentProjects);
     services.supervisor.updateSettings(settings);
     services.diffService.setWorkspace(workspacePath);
     await services.fileTreeService.setWorkspace(workspacePath);
@@ -150,16 +215,11 @@ export function registerIpcHandlers(
   });
 
   ipcMain.handle(IPC_CHANNELS.WORKSPACE_SELECT, async () => {
-    const win = getWindow();
-    const opts: Electron.OpenDialogOptions = {
-      properties: ['openDirectory'],
-      title: 'プロジェクトフォルダを選択'
-    };
-    const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
-    if (res.canceled || res.filePaths.length === 0) {
+    const selectedPath = await openProjectFolderDialog();
+    if (!selectedPath) {
       return null;
     }
-    return startWorkspace(res.filePaths[0]);
+    return startWorkspace(selectedPath);
   });
 
   ipcMain.handle(IPC_CHANNELS.WORKSPACE_SET, async (_ev, dirPath: string) => {

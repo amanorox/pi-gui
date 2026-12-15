@@ -5,7 +5,8 @@ import type {
   AppSettings,
   DiagnosticLogEntry,
   DiffFile,
-  ExtensionItem
+  ExtensionItem,
+  WorkspaceBootstrapData
 } from '@shared/domain-types';
 import type {
   PiStreamEvent,
@@ -78,7 +79,9 @@ const piApi: PiDesktopApi = {
     subscribe<{ event: string; path: string }>(IPC_CHANNELS.EVENT_FS_CHANGED, listener),
   onDiffUpdated: (listener) => subscribe<DiffFile[]>(IPC_CHANNELS.EVENT_DIFF_UPDATED, listener),
   onLogAppended: (listener) =>
-    subscribe<DiagnosticLogEntry>(IPC_CHANNELS.EVENT_LOG_APPENDED, listener)
+    subscribe<DiagnosticLogEntry>(IPC_CHANNELS.EVENT_LOG_APPENDED, listener),
+  onWorkspaceChanged: (listener) =>
+    subscribe<WorkspaceBootstrapData>(IPC_CHANNELS.EVENT_WORKSPACE_CHANGED, listener)
 };
 
 contextBridge.exposeInMainWorld('piApi', piApi);
