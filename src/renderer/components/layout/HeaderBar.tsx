@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   FolderOpen,
   Settings,
@@ -8,7 +8,10 @@ import {
   AlertCircle,
   CheckCircle2,
   Loader2,
-  PowerOff
+  PowerOff,
+  Search,
+  ChevronDown,
+  Check
 } from 'lucide-react';
 import type { ThinkingLevel } from '@shared/rpc-types';
 import { useSettingsStore } from '../../stores/settings-store';
@@ -29,10 +32,49 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({ onSelectWorkspace, onResta
     selectThinkingLevel,
     setSettingsModalOpen
   } = useSettingsStore();
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const [modelSearch, setModelSearch] = useState('');
+  const modelMenuRef = useRef<HTMLDivElement>(null);
+  const modelSearchRef = useRef<HTMLInputElement>(null);
 
   const currentModelKey = sessionState?.model
     ? `${sessionState.model.provider}::${sessionState.model.id}`
     : '';
+  const currentModel = availableModels.find(
+    (model) => `${model.provider}::${model.id}` === currentModelKey
+  );
+  const filteredModels = useMemo(() => {
+    const query = modelSearch.trim().toLowerCase();
+    if (!query) return availableModels;
+    return availableModels.filter((model) =>
+      `${model.provider} ${model.name || ''} ${model.id}`.toLowerCase().includes(query)
+    );
+  }, [availableModels, modelSearch]);
+
+  useEffect(() => {
+    if (!modelMenuOpen) return;
+    modelSearchRef.current?.focus();
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!modelMenuRef.current?.contains(event.target as Node)) {
+        setModelMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setModelMenuOpen(false);
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [modelMenuOpen]);
+
+  useEffect(() => {
+    if (!modelMenuOpen) setModelSearch('');
+  }, [modelMenuOpen]);
 
   const statusBadge = () => {
     switch (processInfo.status) {
@@ -109,35 +151,83 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({ onSelectWorkspace, onResta
 
       {/* Center: Model & Thinking level selectors */}
       <div className="flex items-center gap-2 min-w-0">
-        <div className="flex items-center gap-1.5 bg-surface-2 border border-border-subtle rounded-md px-2 py-1">
-          <Cpu className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-          <select
-            aria-label="LLM Model"
-            value={currentModelKey}
-            disabled={availableModels.length === 0 || processInfo.status === 'disconnected'}
-            onChange={(e) => {
-              const [provider, modelId] = e.target.value.split('::');
-              if (provider && modelId) {
-                void selectModel(provider, modelId);
-              }
-            }}
-            className="bg-transparent text-xs text-slate-100 focus:outline-none max-w-[240px] cursor-pointer"
-          >
-            {availableModels.length === 0 ? (
-              <option value="" className="bg-surface-1">
-                No models available
-              </option>
-            ) : (
-              availableModels.map((m) => {
-                const key = `${m.provider}::${m.id}`;
-                return (
-                  <option key={key} value={key} className="bg-surface-1 text-slate-100">
-                    {m.provider} / {m.name || m.id}
-                  </option>
-                );
-              })
-            )}
-          </select>
+        <div ref={modelMenuRef} className="relative">
+          <div className="flex items-center gap-1.5 bg-surface-2 border border-border-subtle rounded-md px-2 py-1">
+            <Cpu className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            <button
+              type="button"
+              aria-label="LLM Model"
+              aria-haspopup="listbox"
+              aria-expanded={modelMenuOpen}
+              disabled={availableModels.length === 0 || processInfo.status === 'disconnected'}
+              onClick={() => setModelMenuOpen((open) => !open)}
+              className="flex items-center gap-1 min-w-0 max-w-[240px] text-xs text-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed"
+            >
+              <span className="truncate">
+                {availableModels.length === 0
+                  ? 'No models available'
+                  : currentModel
+                    ? `${currentModel.provider} / ${currentModel.name || currentModel.id}`
+                    : 'Select model'}
+              </span>
+              <ChevronDown className="w-3 h-3 shrink-0 text-slate-400" />
+            </button>
+          </div>
+
+          {modelMenuOpen && (
+            <div className="absolute left-0 top-full z-50 mt-1 w-[280px] rounded-md border border-border-strong bg-surface-1 shadow-xl">
+              <div className="border-b border-border-subtle p-2">
+                <label className="flex items-center gap-2 rounded border border-border-subtle bg-surface-2 px-2 py-1.5">
+                  <Search className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+                  <input
+                    ref={modelSearchRef}
+                    value={modelSearch}
+                    onChange={(event) => setModelSearch(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' && filteredModels.length > 0) {
+                        const model = filteredModels[0];
+                        setModelMenuOpen(false);
+                        void selectModel(model.provider, model.id);
+                      }
+                    }}
+                    aria-label="モデルを検索"
+                    placeholder="モデル名で検索..."
+                    className="min-w-0 flex-1 bg-transparent text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
+                  />
+                </label>
+              </div>
+              <div role="listbox" aria-label="LLM Models" className="max-h-64 overflow-y-auto p-1">
+                {filteredModels.length === 0 ? (
+                  <div className="px-2 py-3 text-center text-xs text-slate-500">
+                    該当するモデルがありません
+                  </div>
+                ) : (
+                  filteredModels.map((model) => {
+                    const key = `${model.provider}::${model.id}`;
+                    const selected = key === currentModelKey;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        role="option"
+                        aria-selected={selected}
+                        onClick={() => {
+                          setModelMenuOpen(false);
+                          void selectModel(model.provider, model.id);
+                        }}
+                        className="flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-xs text-slate-200 hover:bg-surface-3"
+                      >
+                        <span className="truncate">
+                          {model.provider} / {model.name || model.id}
+                        </span>
+                        {selected && <Check className="w-3.5 h-3.5 shrink-0 text-blue-400" />}
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5 bg-surface-2 border border-border-subtle rounded-md px-2 py-1">
