@@ -1,5 +1,6 @@
 import path from 'node:path';
-import { app, BrowserWindow, session } from 'electron';
+import { app, BrowserWindow, nativeTheme, session } from 'electron';
+import type { AppTheme } from '@shared/domain-types';
 import { PiConfigService } from './config/pi-config-service';
 import { SettingsStore } from './config/settings-store';
 import { DiffService } from './fs/diff-service';
@@ -13,14 +14,19 @@ let mainWindow: BrowserWindow | null = null;
 let services: MainServices | null = null;
 let isQuitting = false;
 
-function createWindow(): BrowserWindow {
+function getWindowBackgroundColor(theme: AppTheme): string {
+  return theme === 'light' ? '#ffffff' : '#0d1117';
+}
+
+function createWindow(theme: AppTheme): BrowserWindow {
+  nativeTheme.themeSource = theme;
   const win = new BrowserWindow({
     width: 1440,
     height: 920,
     minWidth: 1024,
     minHeight: 680,
     title: 'Pi Coding Agent GUI',
-    backgroundColor: '#0d1117',
+    backgroundColor: getWindowBackgroundColor(theme),
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
       nodeIntegration: false,
@@ -71,11 +77,11 @@ app.whenReady().then(async () => {
   };
 
   registerIpcHandlers(() => mainWindow, services);
-  mainWindow = createWindow();
+  mainWindow = createWindow(initialSettings.theme);
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
-      mainWindow = createWindow();
+      mainWindow = createWindow(settingsStore.get().theme);
     }
   });
 });

@@ -6,6 +6,7 @@ import rehypeKatex from 'rehype-katex';
 import { Highlight, themes } from 'prism-react-renderer';
 import { Copy, Check, FileDown } from 'lucide-react';
 import { useInspectorStore } from '../../stores/inspector-store';
+import { useSettingsStore } from '../../stores/settings-store';
 
 interface CodeBlockProps {
   language: string;
@@ -18,6 +19,7 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ language, code }) => {
   const [targetFile, setTargetFile] = useState('');
   const [showApplyInput, setShowApplyInput] = useState(false);
   const pushToast = useInspectorStore((s) => s.pushToast);
+  const theme = useSettingsStore((s) => s.settings.theme);
 
   const handleCopy = async () => {
     await navigator.clipboard.writeText(code);
@@ -42,13 +44,13 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ language, code }) => {
   };
 
   return (
-    <div className="my-2.5 rounded-lg overflow-hidden border border-border-subtle bg-[#0b0f14]">
-      <div className="flex items-center justify-between px-3 py-1.5 bg-surface-2 border-b border-border-subtle text-[11px] text-slate-400">
+    <div className="my-2.5 rounded-lg overflow-hidden border border-border-subtle bg-[var(--code-bg)]">
+      <div className="flex items-center justify-between px-3 py-1.5 bg-surface-2 border-b border-border-subtle text-[11px] text-slate-600 dark:text-slate-400">
         <span className="font-mono">{language || 'text'}</span>
         <div className="flex items-center gap-1.5">
           <button
             onClick={() => setShowApplyInput((v) => !v)}
-            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-surface-3 text-slate-300"
+            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-surface-3 text-slate-700 dark:text-slate-300"
             title="ワークスペース内のファイルへ直接適用 (CRLF/LF 保持)"
           >
             <FileDown className="w-3 h-3" />
@@ -56,11 +58,11 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ language, code }) => {
           </button>
           <button
             onClick={() => void handleCopy()}
-            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-surface-3 text-slate-300"
+            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-surface-3 text-slate-700 dark:text-slate-300"
           >
             {copied ? (
               <>
-                <Check className="w-3 h-3 text-emerald-400" />
+                <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                 Copied
               </>
             ) : (
@@ -84,7 +86,7 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ language, code }) => {
               if (e.key === 'Escape') setShowApplyInput(false);
             }}
             placeholder="適用先相対パス (例: src/index.ts)"
-            className="flex-1 bg-surface-0 border border-border-subtle rounded px-2 py-0.5 text-xs font-mono text-slate-100 focus:outline-none focus:border-blue-500"
+            className="flex-1 bg-surface-0 border border-border-subtle rounded px-2 py-0.5 text-xs font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
           />
           <button
             disabled={applying || !targetFile.trim()}
@@ -96,7 +98,11 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ language, code }) => {
         </div>
       )}
 
-      <Highlight theme={themes.vsDark} code={code.replace(/\n$/, '')} language={language || 'tsx'}>
+      <Highlight
+        theme={theme === 'light' ? themes.github : themes.vsDark}
+        code={code.replace(/\n$/, '')}
+        language={language || 'tsx'}
+      >
         {({ style, tokens, getLineProps, getTokenProps }) => (
           <pre
             style={{ ...style, background: 'transparent' }}
@@ -122,7 +128,7 @@ interface MarkdownRendererProps {
 
 export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content }) => {
   return (
-    <div className="markdown-body text-sm text-slate-200 select-text">
+    <div className="markdown-body text-sm text-slate-800 dark:text-slate-200 select-text">
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath]}
         rehypePlugins={[rehypeKatex]}
@@ -150,7 +156,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content }) =
                     void window.piApi.openExternal(href);
                   }
                 }}
-                className="text-blue-400 hover:underline cursor-pointer"
+                className="text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
               >
                 {children}
               </a>

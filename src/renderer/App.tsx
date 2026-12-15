@@ -26,6 +26,22 @@ import { ExtensionUIDialogModal } from './components/modals/ExtensionUIDialogMod
 import { formatSessionAsMarkdown } from './utils/export-utils';
 
 export const App: React.FC = () => {
+  const theme = useSettingsStore((s) => s.settings.theme);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'light') {
+      root.classList.remove('dark');
+    } else {
+      root.classList.add('dark');
+    }
+    try {
+      window.localStorage.setItem('pi-gui-theme', theme);
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme]);
+
   const applyBootstrap = useCallback(async (data: WorkspaceBootstrapData) => {
     const settingsStore = useSettingsStore.getState();
     settingsStore.setSettings(data.settings);
@@ -451,7 +467,7 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-surface-0 text-slate-100 overflow-hidden">
+    <div className="h-screen w-screen flex flex-col bg-surface-0 text-slate-900 dark:text-slate-100 overflow-hidden">
       <HeaderBar
         onSelectWorkspace={() => void handleSelectWorkspace()}
         onRestartAgent={() => void handleRestartAgent()}

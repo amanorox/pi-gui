@@ -11,6 +11,18 @@ import 'katex/dist/katex.min.css';
 import './index.css';
 import { App } from './App';
 
+// Apply cached theme before first render to avoid flash
+try {
+  const cachedTheme = window.localStorage.getItem('pi-gui-theme');
+  if (cachedTheme === 'light') {
+    document.documentElement.classList.remove('dark');
+  } else {
+    document.documentElement.classList.add('dark');
+  }
+} catch {
+  document.documentElement.classList.add('dark');
+}
+
 // Bundle Monaco locally so it works offline & under Electron CSP
 (self as unknown as { MonacoEnvironment: unknown }).MonacoEnvironment = {
   getWorker(_: unknown, label: string) {

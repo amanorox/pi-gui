@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises';
-import { BrowserWindow, dialog, ipcMain, shell } from 'electron';
+import { BrowserWindow, dialog, ipcMain, nativeTheme, shell } from 'electron';
 import { IPC_CHANNELS } from '@shared/ipc-channels';
 import type {
   AppSettings,
@@ -286,6 +286,13 @@ export function registerIpcHandlers(
   ipcMain.handle(IPC_CHANNELS.SETTINGS_UPDATE, async (_ev, patch: Partial<AppSettings>) => {
     const updated = await services.settingsStore.update(patch);
     services.supervisor.updateSettings(updated);
+    if (patch.theme !== undefined) {
+      nativeTheme.themeSource = updated.theme;
+      const win = getWindow();
+      if (win && !win.isDestroyed()) {
+        win.setBackgroundColor(updated.theme === 'light' ? '#ffffff' : '#0d1117');
+      }
+    }
     if (patch.autoCompaction !== undefined) {
       void services.supervisor
         .sendCommand({ type: 'set_auto_compaction', enabled: patch.autoCompaction })

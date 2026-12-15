@@ -185,7 +185,7 @@ export const PromptComposer: React.FC<PromptComposerProps> = ({
       {widgetsAbove.map((w) => (
         <div
           key={w.key}
-          className="mb-2 px-2.5 py-1.5 rounded-md bg-surface-2 border border-border-subtle text-xs font-mono text-slate-300"
+          className="mb-2 px-2.5 py-1.5 rounded-md bg-surface-2 border border-border-subtle text-xs font-mono text-slate-700 dark:text-slate-300"
         >
           {w.lines.map((line, i) => (
             <div key={i}>{line}</div>
@@ -195,7 +195,7 @@ export const PromptComposer: React.FC<PromptComposerProps> = ({
 
       {/* Pending steer / follow_up queue banner */}
       {hasQueue && (
-        <div className="mb-2 px-3 py-1.5 rounded-lg bg-blue-500/10 border border-blue-500/30 flex items-center justify-between gap-2 text-xs text-blue-200">
+        <div className="mb-2 px-3 py-1.5 rounded-lg bg-blue-500/10 border border-blue-500/30 flex items-center justify-between gap-2 text-xs text-blue-800 dark:text-blue-200">
           <div className="truncate">
             {steeringQueue.length > 0 && (
               <span className="mr-3">Steer queue ({steeringQueue.length}): {steeringQueue[0]}</span>
@@ -216,7 +216,7 @@ export const PromptComposer: React.FC<PromptComposerProps> = ({
       {/* Autocomplete Popover (@mention or /slash) */}
       {activePopover === 'mention' && mentionMatch && (
         <div className="absolute left-4 right-4 bottom-full mb-1 z-30 bg-surface-2 border border-border-strong rounded-lg shadow-2xl max-h-56 overflow-y-auto py-1">
-          <div className="px-2.5 py-1 text-[10px] uppercase tracking-wider text-slate-400 border-b border-border-subtle">
+          <div className="px-2.5 py-1 text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-border-subtle">
             ファイルメンション (@)
           </div>
           {mentionMatch.matches.map((relPath, idx) => (
@@ -224,10 +224,12 @@ export const PromptComposer: React.FC<PromptComposerProps> = ({
               key={relPath}
               onClick={() => applyMention(relPath)}
               className={`w-full flex items-center gap-2 px-2.5 py-1.5 text-left text-xs font-mono ${
-                idx === selectedIndex ? 'bg-blue-600/30 text-white' : 'text-slate-200 hover:bg-surface-3'
+                idx === selectedIndex
+                  ? 'bg-blue-600/20 dark:bg-blue-600/30 text-blue-900 dark:text-white'
+                  : 'text-slate-800 dark:text-slate-200 hover:bg-surface-3'
               }`}
             >
-              <FileCode className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+              <FileCode className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
               <span className="truncate">{relPath}</span>
             </button>
           ))}
@@ -236,7 +238,7 @@ export const PromptComposer: React.FC<PromptComposerProps> = ({
 
       {activePopover === 'slash' && slashMatch && (
         <div className="absolute left-4 right-4 bottom-full mb-1 z-30 bg-surface-2 border border-border-strong rounded-lg shadow-2xl max-h-56 overflow-y-auto py-1">
-          <div className="px-2.5 py-1 text-[10px] uppercase tracking-wider text-slate-400 border-b border-border-subtle">
+          <div className="px-2.5 py-1 text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-border-subtle">
             スラッシュコマンド (/)
           </div>
           {slashMatch.matches.map((cmd, idx) => (
@@ -244,17 +246,19 @@ export const PromptComposer: React.FC<PromptComposerProps> = ({
               key={`${cmd.source}-${cmd.name}`}
               onClick={() => applySlash(cmd.name)}
               className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 text-left text-xs ${
-                idx === selectedIndex ? 'bg-blue-600/30 text-white' : 'text-slate-200 hover:bg-surface-3'
+                idx === selectedIndex
+                  ? 'bg-blue-600/20 dark:bg-blue-600/30 text-blue-900 dark:text-white'
+                  : 'text-slate-800 dark:text-slate-200 hover:bg-surface-3'
               }`}
             >
               <div className="flex items-center gap-1.5 min-w-0">
-                <Slash className="w-3.5 h-3.5 text-purple-400 shrink-0" />
+                <Slash className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400 shrink-0" />
                 <span className="font-mono font-medium">/{cmd.name}</span>
                 {cmd.description && (
-                  <span className="text-slate-400 truncate text-[11px]">{cmd.description}</span>
+                  <span className="text-slate-500 dark:text-slate-400 truncate text-[11px]">{cmd.description}</span>
                 )}
               </div>
-              <span className="text-[10px] uppercase px-1.5 py-0.5 rounded bg-surface-1 text-slate-400 shrink-0">
+              <span className="text-[10px] uppercase px-1.5 py-0.5 rounded bg-surface-1 text-slate-500 dark:text-slate-400 shrink-0">
                 {cmd.source}
               </span>
             </button>
@@ -305,7 +309,7 @@ export const PromptComposer: React.FC<PromptComposerProps> = ({
                 ? '実行中: 割り込み (Steer) または 予約 (Follow-up) を入力... (Ctrl+Enter で送信)'
                 : 'プロンプトを入力... (@ファイル参照, /コマンド, Ctrl+Enter で送信)'
           }
-          className="w-full bg-transparent px-3 py-2.5 text-sm text-slate-100 placeholder-slate-500 resize-none focus:outline-none select-text"
+          className="w-full bg-transparent px-3 py-2.5 text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 resize-none focus:outline-none select-text"
         />
 
         <div className="flex items-center justify-between px-2.5 py-1.5 border-t border-border-subtle">
@@ -321,7 +325,7 @@ export const PromptComposer: React.FC<PromptComposerProps> = ({
             <button
               onClick={() => fileInputRef.current?.click()}
               disabled={isDisconnected}
-              className="p-1.5 rounded-md hover:bg-surface-2 text-slate-400 hover:text-slate-100 disabled:opacity-40"
+              className="p-1.5 rounded-md hover:bg-surface-2 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 disabled:opacity-40"
               title="画像を添付"
             >
               <ImagePlus className="w-4 h-4" />
@@ -334,7 +338,7 @@ export const PromptComposer: React.FC<PromptComposerProps> = ({
                   className={`inline-flex items-center gap-1 px-2 py-0.5 rounded ${
                     streamingSendMode === 'steer'
                       ? 'bg-blue-600 text-white'
-                      : 'text-slate-400 hover:text-slate-200'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                   title="現在のツール実行完了後に割り込み"
                 >
@@ -346,7 +350,7 @@ export const PromptComposer: React.FC<PromptComposerProps> = ({
                   className={`inline-flex items-center gap-1 px-2 py-0.5 rounded ${
                     streamingSendMode === 'followUp'
                       ? 'bg-blue-600 text-white'
-                      : 'text-slate-400 hover:text-slate-200'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                   title="現在のターン完了後に続けて実行"
                 >
@@ -365,7 +369,7 @@ export const PromptComposer: React.FC<PromptComposerProps> = ({
             {isStreaming && (
               <button
                 onClick={() => void onAbort()}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-rose-600/20 hover:bg-rose-600/35 border border-rose-500/40 text-rose-300 text-xs font-medium"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-rose-600/15 dark:bg-rose-600/20 hover:bg-rose-600/25 dark:hover:bg-rose-600/35 border border-rose-500/40 text-rose-700 dark:text-rose-300 text-xs font-medium"
                 title="停止 (Esc)"
               >
                 <Square className="w-3 h-3 fill-current" />
@@ -389,7 +393,7 @@ export const PromptComposer: React.FC<PromptComposerProps> = ({
       {widgetsBelow.map((w) => (
         <div
           key={w.key}
-          className="mt-2 px-2.5 py-1.5 rounded-md bg-surface-2 border border-border-subtle text-xs font-mono text-slate-300"
+          className="mt-2 px-2.5 py-1.5 rounded-md bg-surface-2 border border-border-subtle text-xs font-mono text-slate-700 dark:text-slate-300"
         >
           {w.lines.map((line, i) => (
             <div key={i}>{line}</div>

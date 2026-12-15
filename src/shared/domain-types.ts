@@ -119,7 +119,10 @@ export interface DiagnosticLogEntry {
 
 export type ShellPreference = 'auto' | 'powershell' | 'pwsh' | 'cmd' | 'git-bash' | 'custom';
 
+export type AppTheme = 'dark' | 'light';
+
 export interface AppSettings {
+  theme: AppTheme;
   workspacePath: string;
   piCliPath: string; // empty = auto-detect
   shellPreference: ShellPreference;
@@ -134,6 +137,7 @@ export interface AppSettings {
 }
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
+  theme: 'dark',
   workspacePath: '',
   piCliPath: '',
   shellPreference: 'auto',
