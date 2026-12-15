@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- Background gradient: deep slate navy matching Pi GUI dark surface -->
+    <linearGradient id="bg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#131b2b" />
+      <stop offset="55%" stop-color="#0d1117" />
+      <stop offset="100%" stop-color="#090d14" />
+    </linearGradient>
+
+    <!-- Subtle ambient glow behind the pi glyph -->
+    <radialGradient id="glow-blue" cx="42%" cy="42%" r="52%">
+      <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.28" />
+      <stop offset="60%" stop-color="#6366f1" stop-opacity="0.08" />
+      <stop offset="100%" stop-color="#0d1117" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Border gradient -->
+    <linearGradient id="border-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#60a5fa" stop-opacity="0.55" />
+      <stop offset="50%" stop-color="#3b82f6" stop-opacity="0.25" />
+      <stop offset="100%" stop-color="#818cf8" stop-opacity="0.45" />
+    </linearGradient>
+
+    <!-- Main Pi symbol gradient (userSpaceOnUse for seamless unified fill across paths) -->
+    <linearGradient id="pi-grad" gradientUnits="userSpaceOnUse" x1="130" y1="145" x2="395" y2="385">
+      <stop offset="0%" stop-color="#93c5fd" />
+      <stop offset="45%" stop-color="#3b82f6" />
+      <stop offset="100%" stop-color="#6366f1" />
+    </linearGradient>
+
+    <!-- Accent spark/cursor gradient -->
+    <linearGradient id="spark-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#67e8f9" />
+      <stop offset="100%" stop-color="#38bdf8" />
+    </linearGradient>
+
+    <!-- Soft drop shadow for the Pi glyph -->
+    <filter id="glyph-shadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#1d4ed8" flood-opacity="0.35" />
+    </filter>
+  </defs>
+
+  <!-- App icon squircle base -->
+  <rect x="24" y="24" width="464" height="464" rx="108" fill="url(#bg-grad)" />
+  <rect x="24" y="24" width="464" height="464" rx="108" fill="url(#glow-blue)" />
+  <rect
+    x="26"
+    y="26"
+    width="460"
+    height="460"
+    rx="106"
+    fill="none"
+    stroke="url(#border-grad)"
+    stroke-width="4"
+  />
+
+  <!-- Subtle coding grid / terminal prompt accent in top-left -->
+  <path
+    d="M 86 116 L 106 132 L 86 148"
+    fill="none"
+    stroke="#60a5fa"
+    stroke-opacity="0.35"
+    stroke-width="10"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+
+  <!-- Stylized geometric Pi symbol -->
+  <g filter="url(#glyph-shadow)">
+    <!-- Top crossbar with slight calligraphic slant -->
+    <path
+      d="M 118 192 C 122 158, 146 146, 184 146 L 372 146 C 386 146, 396 156, 396 170 C 396 184, 386 194, 372 194 L 184 194 C 166 194, 158 198, 154 206 C 148 214, 126 212, 118 192 Z"
+      fill="url(#pi-grad)"
+    />
+
+    <!-- Left stem: solid vertical pillar with subtle outward foot -->
+    <path
+      d="M 186 188 L 234 188 L 222 332 C 219 362, 204 382, 176 384 C 160 385, 150 374, 152 358 C 154 344, 166 336, 174 322 L 186 188 Z"
+      fill="url(#pi-grad)"
+    />
+
+    <!-- Right stem: vertical pillar curving cleanly into a rounded terminal hook -->
+    <path
+      d="M 294 188 L 342 188 L 342 316 C 342 332, 349 340, 362 340 C 374 340, 382 333, 388 326 C 395 319, 408 322, 412 333 C 416 344, 410 360, 396 372 C 382 384, 364 388, 344 386 C 310 382, 294 358, 294 316 Z"
+      fill="url(#pi-grad)"
+    />
+  </g>
+
+  <!-- AI Agent Sparkle (top-right) -->
+  <path
+    d="M 404 92 Q 406 118 432 120 Q 406 122 404 148 Q 402 122 376 120 Q 402 118 404 92 Z"
+    fill="url(#spark-grad)"
+  />
+</svg>

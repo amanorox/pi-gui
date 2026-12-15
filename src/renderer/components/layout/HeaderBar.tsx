@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { ThinkingLevel } from '@shared/rpc-types';
 import { useSettingsStore } from '../../stores/settings-store';
+import { PiLogo } from '../common/PiLogo';
 
 interface HeaderBarProps {
   onSelectWorkspace: () => void;
@@ -131,9 +132,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({ onSelectWorkspace, onResta
       {/* Left: App title & Workspace picker */}
       <div className="flex items-center gap-2.5 min-w-0">
         <div className="flex items-center gap-1.5 font-semibold text-sm text-slate-900 dark:text-slate-100 shrink-0">
-          <span className="w-6 h-6 rounded-md bg-blue-600/15 dark:bg-blue-600/20 border border-blue-500/40 flex items-center justify-center text-blue-600 dark:text-blue-400 font-mono text-xs">
-            π
-          </span>
+          <PiLogo className="w-6 h-6" alt="Pi Coding Agent" />
           <span className="hidden xl:inline">Pi Coding Agent</span>
         </div>
 

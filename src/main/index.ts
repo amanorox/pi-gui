@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { app, BrowserWindow, nativeTheme, session } from 'electron';
 import type { AppTheme } from '@shared/domain-types';
@@ -18,14 +19,26 @@ function getWindowBackgroundColor(theme: AppTheme): string {
   return theme === 'light' ? '#ffffff' : '#0d1117';
 }
 
+function resolveAppIconPath(): string | undefined {
+  const fileName = process.platform === 'win32' ? 'icon.ico' : 'icon.png';
+  const candidates = [
+    path.join(app.getAppPath(), 'resources', 'icons', fileName),
+    path.join(__dirname, '../../resources/icons', fileName),
+    path.join(process.resourcesPath, 'icons', fileName)
+  ];
+  return candidates.find((candidate) => fs.existsSync(candidate));
+}
+
 function createWindow(theme: AppTheme): BrowserWindow {
   nativeTheme.themeSource = theme;
+  const iconPath = resolveAppIconPath();
   const win = new BrowserWindow({
     width: 1440,
     height: 920,
     minWidth: 1024,
     minHeight: 680,
     title: 'Pi Coding Agent GUI',
+    ...(iconPath ? { icon: iconPath } : {}),
     backgroundColor: getWindowBackgroundColor(theme),
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
@@ -77,6 +90,12 @@ app.whenReady().then(async () => {
   };
 
   registerIpcHandlers(() => mainWindow, services);
+  if (process.platform === 'darwin' && app.dock) {
+    const dockIconPath = resolveAppIconPath();
+    if (dockIconPath) {
+      app.dock.setIcon(dockIconPath);
+    }
+  }
   mainWindow = createWindow(initialSettings.theme);
 
   app.on('activate', () => {

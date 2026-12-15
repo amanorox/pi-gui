@@ -15,6 +15,7 @@ import type { AgentMessage } from '@shared/rpc-types';
 import { useChatStore, type StreamingContentBlock } from '../../stores/chat-store';
 import { useLayoutStore } from '../../stores/layout-store';
 import { useInspectorStore } from '../../stores/inspector-store';
+import { PiLogo } from '../common/PiLogo';
 import { MarkdownRenderer } from './MarkdownRenderer';
 
 interface ChatHistoryProps {
@@ -179,9 +180,7 @@ export const ChatHistory: React.FC<ChatHistoryProps> = ({
     >
       {visibleMessages.length === 0 && !streamingMessage && (
         <div className="h-full flex flex-col items-center justify-center text-center text-slate-500 max-w-md mx-auto">
-          <div className="w-12 h-12 rounded-2xl bg-blue-600/10 dark:bg-blue-600/15 border border-blue-500/30 flex items-center justify-center text-blue-600 dark:text-blue-400 font-mono text-2xl mb-3">
-            π
-          </div>
+          <PiLogo className="w-12 h-12 mb-3 drop-shadow-md" alt="Pi Coding Agent" />
           <h2 className="text-base font-semibold text-slate-800 dark:text-slate-200 mb-1">Pi Coding Agent GUI</h2>
           <p className="text-xs leading-relaxed">
             下のプロンプト欄から質問やタスクを入力してください。
