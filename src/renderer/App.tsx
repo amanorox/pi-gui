@@ -20,6 +20,7 @@ import { SessionListPanel } from './components/left-pane/SessionListPanel';
 import { SessionTreeModal } from './components/left-pane/SessionTreeModal';
 import { ChatHistory } from './components/center-pane/ChatHistory';
 import { PromptComposer } from './components/center-pane/PromptComposer';
+import { SessionTitleBar } from './components/center-pane/SessionTitleBar';
 import { InspectorTabs } from './components/right-pane/InspectorTabs';
 import { SettingsModal } from './components/modals/SettingsModal';
 import { ExtensionUIDialogModal } from './components/modals/ExtensionUIDialogModal';
@@ -492,6 +493,10 @@ export const App: React.FC = () => {
         }
         center={
           <div className="flex-1 flex flex-col min-h-0">
+            <SessionTitleBar
+              onRenameSession={handleRenameSession}
+              onExportHtml={() => handleExportSession('html')}
+            />
             <ChatHistory
               onEditAndResubmit={handleEditAndResubmit}
               onRegenerateLast={handleRegenerateLast}
