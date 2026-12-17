@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { structuredPatch } from 'diff';
-import type { DiffFile, DiffFileStatus, DiffHunk } from '@shared/domain-types';
+import type { DiffFile, DiffFileStatus, DiffHunk, GitStatusInfo } from '@shared/domain-types';
 import { resolveWorkspacePath, toPosixRelativePath } from '../security';
 import { detectLineEnding, normalizeLineEnding, type LineEnding } from './file-io-service';
 import { GitService } from './git-service';
@@ -158,12 +158,37 @@ export function acceptSingleHunk(
   return origLines.join('\n');
 }
 
+const MAX_DIFF_FILES = 200;
+const MAX_DIFF_CONTENT_BYTES = 1024 * 1024; // 1 MiB per file for hunk computation
+const DIFF_IO_CONCURRENCY = 8;
+
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T) => Promise<R>
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+
+  const runners = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+    while (nextIndex < items.length) {
+      const idx = nextIndex++;
+      results[idx] = await worker(items[idx]);
+    }
+  });
+
+  await Promise.all(runners);
+  return results;
+}
+
 export class DiffService {
   private workspaceRoot = '';
+  private workspaceVersion = 0;
   private baselines = new Map<string, TrackedBaseline>();
   private readonly gitService = new GitService();
 
   setWorkspace(rootDir: string): void {
+    this.workspaceVersion++;
     this.workspaceRoot = path.resolve(rootDir);
     this.baselines.clear();
   }
@@ -199,16 +224,31 @@ export class DiffService {
     }
   }
 
-  async computeDiffs(): Promise<DiffFile[]> {
+  async computeDiffs(prefetchedGitStatus?: GitStatusInfo): Promise<DiffFile[]> {
     if (!this.workspaceRoot) return [];
+    const version = this.workspaceVersion;
+    const rootDir = this.workspaceRoot;
 
     // Also include Git-modified files if not already tracked in baselines
-    const gitStatus = await this.gitService.getStatus(this.workspaceRoot);
+    const gitStatus = prefetchedGitStatus ?? (await this.gitService.getStatus(rootDir));
+    if (this.workspaceVersion !== version) return [];
+
     if (gitStatus.isGitRepo) {
+      const missingRelPaths: string[] = [];
       for (const rel of gitStatus.changedFiles) {
+        if (missingRelPaths.length + this.baselines.size >= MAX_DIFF_FILES) break;
         const posixRel = rel.replace(/\\/g, '/');
+        if (!posixRel || posixRel.endsWith('/')) continue;
         if (!this.baselines.has(posixRel)) {
-          const headContent = await this.gitService.getHeadFileContent(this.workspaceRoot, posixRel);
+          missingRelPaths.push(posixRel);
+        }
+      }
+
+      if (missingRelPaths.length > 0) {
+        await mapWithConcurrency(missingRelPaths, DIFF_IO_CONCURRENCY, async (posixRel) => {
+          if (this.workspaceVersion !== version) return;
+          const headContent = await this.gitService.getHeadFileContent(rootDir, posixRel);
+          if (this.workspaceVersion !== version) return;
           if (headContent !== null) {
             this.baselines.set(posixRel, {
               existed: true,
@@ -222,23 +262,40 @@ export class DiffService {
               lineEnding: process.platform === 'win32' ? '\r\n' : '\n'
             });
           }
-        }
+        });
       }
     }
 
-    const diffs: DiffFile[] = [];
-    for (const [relPosix, baseline] of this.baselines.entries()) {
-      const absPath = path.resolve(this.workspaceRoot, relPosix);
+    if (this.workspaceVersion !== version) return [];
+
+    const entries = Array.from(this.baselines.entries()).slice(0, MAX_DIFF_FILES);
+    const computed = await mapWithConcurrency(entries, DIFF_IO_CONCURRENCY, async ([relPosix, baseline]) => {
+      if (this.workspaceVersion !== version) return null;
+      const absPath = path.resolve(rootDir, relPosix);
       let existsNow = true;
       let currentContent = '';
       try {
-        currentContent = await fs.readFile(absPath, 'utf8');
+        const stat = await fs.stat(absPath);
+        if (stat.isDirectory()) return null;
+        if (stat.size <= MAX_DIFF_CONTENT_BYTES) {
+          currentContent = await fs.readFile(absPath, 'utf8');
+        } else {
+          return null;
+        }
       } catch {
         existsNow = false;
       }
 
-      if (!baseline.existed && !existsNow) continue;
-      if (baseline.existed && existsNow && baseline.content === currentContent) continue;
+      if (this.workspaceVersion !== version) return null;
+      if (!baseline.existed && !existsNow) return null;
+      if (baseline.existed && existsNow && baseline.content === currentContent) return null;
+      if (
+        baseline.content.length > MAX_DIFF_CONTENT_BYTES ||
+        baseline.content.includes('\0') ||
+        currentContent.includes('\0')
+      ) {
+        return null;
+      }
 
       let status: DiffFileStatus = 'modified';
       if (!baseline.existed && existsNow) status = 'added';
@@ -250,7 +307,7 @@ export class DiffService {
         currentContent
       );
 
-      diffs.push({
+      const diffFile: DiffFile = {
         path: absPath,
         relativePath: relPosix,
         status,
@@ -261,9 +318,13 @@ export class DiffService {
         deletions,
         hunks,
         lineEnding: existsNow ? detectLineEnding(currentContent) : baseline.lineEnding
-      });
-    }
+      };
+      return diffFile;
+    });
 
+    if (this.workspaceVersion !== version) return [];
+
+    const diffs = computed.filter((d): d is DiffFile => d !== null);
     diffs.sort((a, b) => a.relativePath.localeCompare(b.relativePath));
     return diffs;
   }

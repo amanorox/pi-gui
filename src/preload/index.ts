@@ -6,6 +6,7 @@ import type {
   DiagnosticLogEntry,
   DiffFile,
   ExtensionItem,
+  GitStatusInfo,
   WorkspaceBootstrapData
 } from '@shared/domain-types';
 import type {
@@ -78,6 +79,7 @@ const piApi: PiDesktopApi = {
   onFsChanged: (listener) =>
     subscribe<{ event: string; path: string }>(IPC_CHANNELS.EVENT_FS_CHANGED, listener),
   onDiffUpdated: (listener) => subscribe<DiffFile[]>(IPC_CHANNELS.EVENT_DIFF_UPDATED, listener),
+  onGitStatus: (listener) => subscribe<GitStatusInfo>(IPC_CHANNELS.EVENT_GIT_STATUS, listener),
   onLogAppended: (listener) =>
     subscribe<DiagnosticLogEntry>(IPC_CHANNELS.EVENT_LOG_APPENDED, listener),
   onWorkspaceChanged: (listener) =>

@@ -66,6 +66,7 @@ export const IPC_CHANNELS = {
   EVENT_AGENT_STATUS: 'event:agent-status',
   EVENT_FS_CHANGED: 'event:fs-changed',
   EVENT_DIFF_UPDATED: 'event:diff-updated',
+  EVENT_GIT_STATUS: 'event:git-status',
   EVENT_LOG_APPENDED: 'event:log-appended',
   EVENT_WORKSPACE_CHANGED: 'event:workspace-changed'
 } as const;
@@ -127,6 +128,7 @@ export interface PiDesktopApi {
   onAgentStatus: (listener: (info: AgentProcessInfo) => void) => () => void;
   onFsChanged: (listener: (payload: { event: string; path: string }) => void) => () => void;
   onDiffUpdated: (listener: (diffs: DiffFile[]) => void) => () => void;
+  onGitStatus: (listener: (status: GitStatusInfo) => void) => () => void;
   onLogAppended: (listener: (entry: DiagnosticLogEntry) => void) => () => void;
   onWorkspaceChanged: (listener: (data: WorkspaceBootstrapData) => void) => () => void;
 }

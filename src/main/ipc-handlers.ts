@@ -52,6 +52,7 @@ export function registerIpcHandlers(
   };
 
   let activeSessionFile: string | undefined;
+  let workspaceGeneration = 0;
 
   // Forward supervisor events to renderer & hook diff snapshots on tool execution
   services.supervisor.on('rpcEvent', (ev: PiStreamEvent) => {
@@ -147,13 +148,22 @@ export function registerIpcHandlers(
   refreshMenu(services.settingsStore.get().recentProjects);
 
   async function startWorkspace(workspacePath: string): Promise<WorkspaceBootstrapData> {
+    const generation = ++workspaceGeneration;
     const currentSettings = services.settingsStore.get();
     const recentProjects = recordRecentProject(currentSettings.recentProjects, workspacePath);
     const settings = await services.settingsStore.update({ workspacePath, recentProjects });
     refreshMenu(settings.recentProjects);
     services.supervisor.updateSettings(settings);
     services.diffService.setWorkspace(workspacePath);
+    sendToRenderer(IPC_CHANNELS.EVENT_DIFF_UPDATED, []);
     await services.fileTreeService.setWorkspace(workspacePath);
+
+    // Kick off git status in parallel with Pi RPC startup; do not block workspace readiness if slow.
+    let resolvedGitStatus: Awaited<ReturnType<GitService['getStatus']>> | undefined;
+    const gitStatusPromise = services.gitService.getStatus(workspacePath).then((status) => {
+      resolvedGitStatus = status;
+      return status;
+    });
 
     let state: RpcSessionState | undefined;
     let models: Model<any>[] = [];
@@ -191,9 +201,18 @@ export function registerIpcHandlers(
       // Supervisor status is already updated to 'crashed' with error details
     }
 
-    const gitStatus = await services.gitService.getStatus(workspacePath);
-    const diffs = await services.diffService.computeDiffs();
-    sendToRenderer(IPC_CHANNELS.EVENT_DIFF_UPDATED, diffs);
+    // Compute git status (if still pending) & diffs in background so large repos never block switching.
+    void gitStatusPromise
+      .then(async (gitStatus) => {
+        if (workspaceGeneration !== generation) return;
+        sendToRenderer(IPC_CHANNELS.EVENT_GIT_STATUS, gitStatus);
+        const diffs = await services.diffService.computeDiffs(gitStatus);
+        if (workspaceGeneration !== generation) return;
+        sendToRenderer(IPC_CHANNELS.EVENT_DIFF_UPDATED, diffs);
+      })
+      .catch(() => {
+        // ignore transient git/diff errors
+      });
 
     return {
       processInfo: services.supervisor.getStatus(),
@@ -204,7 +223,7 @@ export function registerIpcHandlers(
       commands,
       messages,
       stats,
-      gitStatus
+      gitStatus: resolvedGitStatus
     };
   }
 

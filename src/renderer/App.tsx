@@ -51,11 +51,9 @@ export const App: React.FC = () => {
     settingsStore.setAvailableModels(data.models ?? []);
     settingsStore.setAvailableThinkingLevels(data.thinkingLevels ?? ['off']);
     settingsStore.setSlashCommands(data.commands ?? []);
-    if (data.gitStatus) settingsStore.setGitStatus(data.gitStatus);
-
-    const workspaceStore = useWorkspaceStore.getState();
-    workspaceStore.setRootPath(data.settings.workspacePath);
-    await workspaceStore.loadRoot();
+    settingsStore.setGitStatus(
+      data.gitStatus ?? { isGitRepo: false, branch: null, changedFiles: [] }
+    );
 
     const messages = data.messages ?? [];
     const chatStore = useChatStore.getState();
@@ -66,16 +64,18 @@ export const App: React.FC = () => {
     inspectorStore.setSessionStats(data.stats ?? null);
     inspectorStore.setLiveUsage(null);
 
-    const [diffs, logs, extensions] = await Promise.all([
-      window.piApi.getDiffs(),
-      window.piApi.getLogs(),
-      window.piApi.listExtensions()
-    ]);
-    inspectorStore.setDiffs(diffs);
-    inspectorStore.setLogs(logs);
-    inspectorStore.setExtensions(extensions);
+    const workspaceStore = useWorkspaceStore.getState();
+    workspaceStore.setRootPath(data.settings.workspacePath);
 
-    await useSessionStore.getState().refreshSessions();
+    await Promise.all([
+      workspaceStore.loadRoot(),
+      window.piApi.getLogs().then((logs) => inspectorStore.setLogs(logs)),
+      window.piApi.listExtensions().then((extensions) => inspectorStore.setExtensions(extensions)),
+      useSessionStore.getState().refreshSessions()
+    ]);
+
+    // Pre-warm the file search / @mention index in the background without blocking UI readiness.
+    void useWorkspaceStore.getState().ensureFileIndex();
   }, []);
 
   const syncSessionStateAndStats = useCallback(async () => {
@@ -223,12 +223,17 @@ export const App: React.FC = () => {
     });
 
     const unsubFs = window.piApi.onFsChanged(() => {
-      void useWorkspaceStore.getState().refreshTree();
-      void useWorkspaceStore.getState().refreshFileIndex();
+      const ws = useWorkspaceStore.getState();
+      ws.markFileIndexDirty();
+      void ws.refreshTree();
     });
 
     const unsubDiff = window.piApi.onDiffUpdated((diffs) => {
       useInspectorStore.getState().setDiffs(diffs);
+    });
+
+    const unsubGit = window.piApi.onGitStatus((gitStatus) => {
+      useSettingsStore.getState().setGitStatus(gitStatus);
     });
 
     const unsubLog = window.piApi.onLogAppended((entry) => {
@@ -247,6 +252,7 @@ export const App: React.FC = () => {
       unsubStatus();
       unsubFs();
       unsubDiff();
+      unsubGit();
       unsubLog();
       unsubWorkspace();
     };

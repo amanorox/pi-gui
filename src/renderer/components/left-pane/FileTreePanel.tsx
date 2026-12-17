@@ -119,7 +119,8 @@ export const FileTreePanel: React.FC = () => {
     searchQuery,
     hideIgnored,
     setSearchQuery,
-    toggleHideIgnored
+    toggleHideIgnored,
+    ensureFileIndex
   } = useWorkspaceStore();
   const appendMention = useChatStore((s) => s.appendMention);
   const setPreviewFilePath = useLayoutStore((s) => s.setPreviewFilePath);
@@ -155,7 +156,13 @@ export const FileTreePanel: React.FC = () => {
           <input
             type="text"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onFocus={() => void ensureFileIndex()}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              if (e.target.value.trim()) {
+                void ensureFileIndex();
+              }
+            }}
             placeholder="ファイル検索..."
             className="w-full bg-surface-0 border border-border-subtle rounded-md pl-7 pr-2 py-1 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-blue-500"
           />

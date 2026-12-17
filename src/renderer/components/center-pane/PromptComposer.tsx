@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Send,
   Square,
@@ -42,6 +42,7 @@ export const PromptComposer: React.FC<PromptComposerProps> = ({
   } = useChatStore();
 
   const allFiles = useWorkspaceStore((s) => s.allFiles);
+  const ensureFileIndex = useWorkspaceStore((s) => s.ensureFileIndex);
   const { slashCommands, processInfo } = useSettingsStore();
   const extensionWidgets = useInspectorStore((s) => s.extensionWidgets);
 
@@ -54,6 +55,14 @@ export const PromptComposer: React.FC<PromptComposerProps> = ({
   const widgetsBelow = Object.values(extensionWidgets).filter((w) => w.placement === 'belowEditor');
 
   // Detect @mention or /command popover trigger
+  const hasMentionTrigger = /(?:^|\s)@([^\s@]*)$/.test(composerText);
+
+  useEffect(() => {
+    if (hasMentionTrigger) {
+      void ensureFileIndex();
+    }
+  }, [hasMentionTrigger, ensureFileIndex]);
+
   const mentionMatch = useMemo(() => {
     const m = composerText.match(/(?:^|\s)@([^\s@]*)$/);
     if (!m) return null;

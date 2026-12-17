@@ -1,8 +1,13 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { describe, it, expect } from 'vitest';
 import { attachStrictJsonlReader, writeStrictJsonl } from '../../src/main/rpc/jsonl-stream';
 import { detectLineEnding, normalizeLineEnding } from '../../src/main/fs/file-io-service';
 import { revertSingleHunk, acceptSingleHunk } from '../../src/main/fs/diff-service';
+import { FileTreeService, hasIgnoredPathSegment } from '../../src/main/fs/file-tree-service';
+import { parseGitPorcelainStatus } from '../../src/main/fs/git-service';
 import {
   applyAssistantDelta,
   extractToolCallsFromMessages,
@@ -240,5 +245,75 @@ describe('Tool call restoration from session messages', () => {
         isError: false
       }
     ]);
+  });
+});
+
+describe('Git porcelain status parser', () => {
+  it('parses branch header and changed/renamed files in a single command output', () => {
+    const output = [
+      '## main...origin/main [ahead 1]',
+      ' M src/app.ts',
+      '?? new-file.ts',
+      'R  old/name.ts -> new/name.ts'
+    ].join('\n');
+
+    expect(parseGitPorcelainStatus(output)).toEqual({
+      isGitRepo: true,
+      branch: 'main',
+      changedFiles: ['src/app.ts', 'new-file.ts', 'new/name.ts']
+    });
+  });
+
+  it('handles unborn and detached HEAD headers', () => {
+    expect(parseGitPorcelainStatus('## No commits yet on develop\n')).toEqual({
+      isGitRepo: true,
+      branch: 'develop',
+      changedFiles: []
+    });
+
+    expect(parseGitPorcelainStatus('## HEAD (no branch)\n M a.txt\n')).toEqual({
+      isGitRepo: true,
+      branch: 'HEAD',
+      changedFiles: ['a.txt']
+    });
+  });
+});
+
+describe('FileTreeService performance & ignore filtering', () => {
+  it('detects heavy ignored path segments accurately', () => {
+    expect(hasIgnoredPathSegment('node_modules/pkg/index.js')).toBe(true);
+    expect(hasIgnoredPathSegment('apps/web/dist/bundle.js')).toBe(true);
+    expect(hasIgnoredPathSegment('.git/objects/ab')).toBe(true);
+    expect(hasIgnoredPathSegment('src/components/App.tsx')).toBe(false);
+  });
+
+  it('skips heavy ignored and gitignored directories during listAllFiles and caches results', async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'pi-gui-tree-test-'));
+    const svc = new FileTreeService();
+    try {
+      await fs.writeFile(path.join(tmpDir, '.gitignore'), 'ignored-dir/\n*.log\n', 'utf8');
+      await fs.mkdir(path.join(tmpDir, 'src'), { recursive: true });
+      await fs.mkdir(path.join(tmpDir, 'node_modules', 'dep'), { recursive: true });
+      await fs.mkdir(path.join(tmpDir, 'ignored-dir'), { recursive: true });
+
+      await fs.writeFile(path.join(tmpDir, 'src', 'index.ts'), 'export {};\n', 'utf8');
+      await fs.writeFile(path.join(tmpDir, 'debug.log'), 'log\n', 'utf8');
+      await fs.writeFile(path.join(tmpDir, 'node_modules', 'dep', 'index.js'), 'module.exports = {};\n', 'utf8');
+      await fs.writeFile(path.join(tmpDir, 'ignored-dir', 'secret.txt'), 'x\n', 'utf8');
+
+      await svc.setWorkspace(tmpDir);
+      const files = await svc.listAllFiles(100);
+      expect(files).toContain('src/index.ts');
+      expect(files).not.toContain('node_modules/dep/index.js');
+      expect(files).not.toContain('ignored-dir/secret.txt');
+      expect(files).not.toContain('debug.log');
+
+      // Second call uses cache
+      const cached = await svc.listAllFiles(100);
+      expect(cached).toEqual(files);
+    } finally {
+      await svc.dispose();
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
   });
 });
