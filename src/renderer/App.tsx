@@ -57,11 +57,12 @@ export const App: React.FC = () => {
     workspaceStore.setRootPath(data.settings.workspacePath);
     await workspaceStore.loadRoot();
 
+    const messages = data.messages ?? [];
     const chatStore = useChatStore.getState();
-    chatStore.resetForSession(data.messages ?? []);
+    chatStore.resetForSession(messages);
 
     const inspectorStore = useInspectorStore.getState();
-    inspectorStore.clearToolCalls();
+    inspectorStore.restoreToolCallsFromMessages(messages);
     inspectorStore.setSessionStats(data.stats ?? null);
     inspectorStore.setLiveUsage(null);
 
@@ -269,9 +270,10 @@ export const App: React.FC = () => {
       window.piApi.sendRpcCommand<{ messages: AgentMessage[] }>({ type: 'get_messages' }),
       window.piApi.sendRpcCommand<SessionStats>({ type: 'get_session_stats' })
     ]);
+    const messages = msgsRes?.messages ?? [];
     useSettingsStore.getState().setSessionState(state);
-    useChatStore.getState().resetForSession(msgsRes?.messages ?? []);
-    useInspectorStore.getState().clearToolCalls();
+    useChatStore.getState().resetForSession(messages);
+    useInspectorStore.getState().restoreToolCallsFromMessages(messages);
     useInspectorStore.getState().setSessionStats(stats);
     await useSessionStore.getState().refreshSessions();
   };

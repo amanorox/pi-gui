@@ -3,7 +3,11 @@ import { describe, it, expect } from 'vitest';
 import { attachStrictJsonlReader, writeStrictJsonl } from '../../src/main/rpc/jsonl-stream';
 import { detectLineEnding, normalizeLineEnding } from '../../src/main/fs/file-io-service';
 import { revertSingleHunk, acceptSingleHunk } from '../../src/main/fs/diff-service';
-import { applyAssistantDelta, isRenderableAgentMessage } from '../../src/shared/stream-utils';
+import {
+  applyAssistantDelta,
+  extractToolCallsFromMessages,
+  isRenderableAgentMessage
+} from '../../src/shared/stream-utils';
 import {
   MAX_RECENT_PROJECTS,
   recordRecentProject,
@@ -135,5 +139,106 @@ describe('Recent projects history', () => {
   it('removes a project path case-insensitively on win32', () => {
     const recent = ['C:\\proj\\alpha', 'C:\\proj\\beta'];
     expect(removeRecentProject(recent, 'c:\\proj\\ALPHA', 'win32')).toEqual(['C:\\proj\\beta']);
+  });
+});
+
+describe('Tool call restoration from session messages', () => {
+  it('pairs assistant toolCall blocks with toolResult messages and handles errors/missing results', () => {
+    const messages = [
+      { role: 'user', content: 'Check files', timestamp: 1000 },
+      {
+        role: 'assistant',
+        content: [
+          { type: 'text', text: 'Let me check.' },
+          { type: 'toolCall', id: 'tc-1', name: 'read', arguments: { path: 'SPEC.md' } },
+          { type: 'toolCall', id: 'tc-2', name: 'bash', arguments: { command: 'exit 1' } },
+          { type: 'toolCall', id: 'tc-3', name: 'write', arguments: { path: 'out.txt' } }
+        ],
+        timestamp: 2000
+      },
+      {
+        role: 'toolResult',
+        toolCallId: 'tc-1',
+        toolName: 'read',
+        content: [{ type: 'text', text: '# Spec' }],
+        details: { lines: 10 },
+        isError: false,
+        timestamp: 2050,
+        durationMs: 50
+      },
+      {
+        role: 'toolResult',
+        toolCallId: 'tc-2',
+        toolName: 'bash',
+        content: [{ type: 'text', text: 'Command failed' }],
+        isError: true,
+        timestamp: 2100,
+        durationMs: 40
+      }
+    ] as any;
+
+    const restored = extractToolCallsFromMessages(messages);
+    expect(restored).toHaveLength(3);
+
+    expect(restored[0]).toEqual({
+      toolCallId: 'tc-1',
+      toolName: 'read',
+      args: { path: 'SPEC.md' },
+      status: 'success',
+      startedAt: 2000,
+      endedAt: 2050,
+      durationMs: 50,
+      result: { content: [{ type: 'text', text: '# Spec' }], details: { lines: 10 } },
+      isError: false
+    });
+
+    expect(restored[1]).toEqual({
+      toolCallId: 'tc-2',
+      toolName: 'bash',
+      args: { command: 'exit 1' },
+      status: 'error',
+      startedAt: 2000,
+      endedAt: 2100,
+      durationMs: 40,
+      result: { content: [{ type: 'text', text: 'Command failed' }] },
+      isError: true
+    });
+
+    expect(restored[2]).toEqual({
+      toolCallId: 'tc-3',
+      toolName: 'write',
+      args: { path: 'out.txt' },
+      status: 'error',
+      startedAt: 2000
+    });
+  });
+
+  it('restores orphan toolResult messages when preceding assistant toolCall is absent', () => {
+    const messages = [
+      {
+        role: 'toolResult',
+        toolCallId: 'tc-orphan',
+        toolName: 'grep',
+        content: [{ type: 'text', text: 'match' }],
+        isError: false,
+        timestamp: 3000,
+        durationMs: 12
+      }
+    ] as any;
+
+    const restored = extractToolCallsFromMessages(messages);
+    expect(restored).toEqual([
+      {
+        toolCallId: 'tc-orphan',
+        toolName: 'grep',
+        args: {},
+        status: 'success',
+        startedAt: 3000,
+        endedAt: 3000,
+        durationMs: 12,
+        result: { content: [{ type: 'text', text: 'match' }] },
+        isError: false
+      }
+    ]);
   });
 });

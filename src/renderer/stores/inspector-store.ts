@@ -6,7 +6,13 @@ import type {
   PendingExtensionDialog,
   ToolCallItem
 } from '@shared/domain-types';
-import { isDialogUIRequest, type RpcExtensionUIRequest, type SessionStats } from '@shared/rpc-types';
+import {
+  isDialogUIRequest,
+  type AgentMessage,
+  type RpcExtensionUIRequest,
+  type SessionStats
+} from '@shared/rpc-types';
+import { extractToolCallsFromMessages } from '@shared/stream-utils';
 
 export interface ToastNotification {
   id: string;
@@ -65,6 +71,7 @@ interface InspectorState {
   ) => void;
   setHighlightedToolCallId: (id: string | null) => void;
   clearToolCalls: () => void;
+  restoreToolCallsFromMessages: (messages: AgentMessage[]) => void;
 
   handleExtensionUIRequest: (req: RpcExtensionUIRequest, onEditorText?: (text: string) => void) => void;
   dismissDialog: (id: string) => void;
@@ -138,6 +145,11 @@ export const useInspectorStore = create<InspectorState>((set, get) => ({
 
   setHighlightedToolCallId: (highlightedToolCallId) => set({ highlightedToolCallId }),
   clearToolCalls: () => set({ toolCalls: [], highlightedToolCallId: null }),
+  restoreToolCallsFromMessages: (messages) =>
+    set({
+      toolCalls: extractToolCallsFromMessages(messages),
+      highlightedToolCallId: null
+    }),
 
   handleExtensionUIRequest: (req, onEditorText) => {
     if (isDialogUIRequest(req)) {
