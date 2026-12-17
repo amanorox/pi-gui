@@ -2,12 +2,13 @@ import { create } from 'zustand';
 import type { AgentMessage, ImageContent } from '@shared/rpc-types';
 import {
   applyAssistantDelta,
+  isRenderableAgentMessage,
   type StreamingContentBlock,
   type StreamingMessage
 } from '@shared/stream-utils';
 
 export type { StreamingContentBlock, StreamingMessage };
-export { applyAssistantDelta };
+export { applyAssistantDelta, isRenderableAgentMessage };
 
 export interface RetryStatus {
   attempt: number;
@@ -101,6 +102,15 @@ export const useChatStore = create<ChatState>((set) => ({
         };
       }
       // User or custom message — append immediately if not duplicate
+      if (!isRenderableAgentMessage(message)) return {};
+      const last = s.messages[s.messages.length - 1];
+      if (
+        last &&
+        (last as { role?: string }).role === (message as { role?: string }).role &&
+        JSON.stringify(last) === JSON.stringify(message)
+      ) {
+        return {};
+      }
       return { messages: [...s.messages, message] };
     }),
 
@@ -114,21 +124,35 @@ export const useChatStore = create<ChatState>((set) => ({
     set((s) => {
       const role = (message as { role?: string }).role;
       if (role === 'assistant') {
+        if (!isRenderableAgentMessage(message)) {
+          return { streamingMessage: s.streamingMessage };
+        }
+        const next = [...s.messages];
+        const duplicateIndex = next.findIndex((existing) =>
+          JSON.stringify(existing) === JSON.stringify(message)
+        );
+        if (duplicateIndex >= 0) {
+          return { messages: next, streamingMessage: null };
+        }
         return {
           messages: [...s.messages, message],
           streamingMessage: null
         };
       }
       if (role === 'toolResult') {
+        if (!isRenderableAgentMessage(message)) return {};
         return {
           messages: [...s.messages, message]
         };
       }
       // Replace last matching user message if already added on message_start
+      if (!isRenderableAgentMessage(message)) return {};
       const next = [...s.messages];
-      if (next.length > 0 && (next[next.length - 1] as { role?: string }).role === role) {
-        next[next.length - 1] = message;
-        return { messages: next };
+      for (let i = next.length - 1; i >= 0; i -= 1) {
+        if ((next[i] as { role?: string }).role === role) {
+          next[i] = message;
+          return { messages: next };
+        }
       }
       return { messages: [...next, message] };
     }),
@@ -147,8 +171,25 @@ export const useChatStore = create<ChatState>((set) => ({
   onAutoRetryEnd: () => set({ retryStatus: null }),
 
   resetForSession: (messages = []) =>
-    set({
-      messages,
+    set((s) => {
+      const incomingMessages = messages.filter(isRenderableAgentMessage);
+      if (
+        incomingMessages.length === 0 &&
+        (s.isStreaming || s.streamingMessage)
+      ) {
+        return {
+          messages: s.messages,
+          streamingMessage: s.streamingMessage,
+          isStreaming: s.isStreaming,
+          isCompacting: false,
+          retryStatus: null,
+          steeringQueue: [],
+          followUpQueue: [],
+          errorBanner: null
+        };
+      }
+      return {
+      messages: incomingMessages,
       streamingMessage: null,
       isStreaming: false,
       isCompacting: false,
@@ -156,5 +197,6 @@ export const useChatStore = create<ChatState>((set) => ({
       steeringQueue: [],
       followUpQueue: [],
       errorBanner: null
+      };
     })
 }));

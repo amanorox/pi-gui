@@ -1,3 +1,5 @@
+import type { AgentMessage } from './rpc-types';
+
 export interface StreamingContentBlock {
   type: 'text' | 'thinking' | 'toolCall';
   text?: string;
@@ -12,6 +14,34 @@ export interface StreamingMessage {
   role: 'assistant';
   blocks: Record<number, StreamingContentBlock>;
   timestamp: number;
+}
+
+export function isRenderableAgentMessage(message: AgentMessage): boolean {
+  const candidate = message as {
+    content?: unknown;
+    errorMessage?: unknown;
+    stopReason?: unknown;
+  };
+
+  if (typeof candidate.errorMessage === 'string' && candidate.errorMessage.trim()) return true;
+  if (candidate.stopReason === 'error') return true;
+
+  if (typeof candidate.content === 'string') {
+    return candidate.content.trim().length > 0;
+  }
+  if (!Array.isArray(candidate.content)) return false;
+
+  return candidate.content.some((block: unknown) => {
+    if (!block || typeof block !== 'object') return false;
+    const item = block as Record<string, unknown>;
+    if (item.type === 'text') return typeof item.text === 'string' && item.text.trim().length > 0;
+    if (item.type === 'thinking') {
+      return typeof item.thinking === 'string' && item.thinking.trim().length > 0;
+    }
+    if (item.type === 'toolCall') return true;
+    if (item.type === 'image') return typeof item.data === 'string' && item.data.length > 0;
+    return false;
+  });
 }
 
 export function applyAssistantDelta(

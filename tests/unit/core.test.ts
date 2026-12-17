@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { attachStrictJsonlReader, writeStrictJsonl } from '../../src/main/rpc/jsonl-stream';
 import { detectLineEnding, normalizeLineEnding } from '../../src/main/fs/file-io-service';
 import { revertSingleHunk, acceptSingleHunk } from '../../src/main/fs/diff-service';
-import { applyAssistantDelta } from '../../src/shared/stream-utils';
+import { applyAssistantDelta, isRenderableAgentMessage } from '../../src/shared/stream-utils';
 import {
   MAX_RECENT_PROJECTS,
   recordRecentProject,
@@ -83,6 +83,15 @@ describe('Delta-only message_update reconstruction', () => {
       name: 'read',
       arguments: { path: 'SPEC.md' }
     });
+  });
+});
+
+describe('Chat history message filtering', () => {
+  it('rejects empty assistant messages while preserving rendered messages', () => {
+    const emptyAssistant = { role: 'assistant', content: [] } as any;
+    const hello = { role: 'assistant', content: [{ type: 'text', text: 'Hello' }] } as any;
+    expect(isRenderableAgentMessage(emptyAssistant)).toBe(false);
+    expect(isRenderableAgentMessage(hello)).toBe(true);
   });
 });
 

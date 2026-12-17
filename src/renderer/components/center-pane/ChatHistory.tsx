@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { AgentMessage } from '@shared/rpc-types';
 import { useChatStore, type StreamingContentBlock } from '../../stores/chat-store';
+import { isRenderableAgentMessage } from '@shared/stream-utils';
 import { useLayoutStore } from '../../stores/layout-store';
 import { useInspectorStore } from '../../stores/inspector-store';
 import { PiLogo } from '../common/PiLogo';
@@ -122,7 +123,9 @@ export const ChatHistory: React.FC<ChatHistoryProps> = ({
     setAutoScroll(distanceFromBottom < 80);
   };
 
-  const visibleMessages = messages.filter((m) => (m as { role?: string }).role !== 'toolResult');
+  const visibleMessages = messages.filter(
+    (m) => (m as { role?: string }).role !== 'toolResult' && isRenderableAgentMessage(m)
+  );
 
   const renderContentBlocks = (content: unknown) => {
     if (typeof content === 'string') {
