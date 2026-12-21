@@ -22,6 +22,21 @@ function formatNumber(n: number | undefined | null): string {
   return n.toLocaleString();
 }
 
+function formatUnitPrice(price: number | undefined | null): string {
+  if (typeof price !== 'number' || !Number.isFinite(price)) return '-';
+  if (price === 0) return '$0';
+  if (price >= 0.01 && Math.abs(price * 100 - Math.round(price * 100)) < 1e-6) {
+    return `$${price.toFixed(2)}`;
+  }
+  return `$${parseFloat(price.toFixed(4))}`;
+}
+
+function formatTokenThreshold(tokens: number): string {
+  if (tokens >= 1_000_000) return `${parseFloat((tokens / 1_000_000).toFixed(2))}M`;
+  if (tokens >= 1_000) return `${parseFloat((tokens / 1_000).toFixed(1))}K`;
+  return formatNumber(tokens);
+}
+
 export const StatusTab: React.FC<StatusTabProps> = ({ onRefreshStats, onCompact }) => {
   const { sessionStats, liveUsage } = useInspectorStore();
   const { sessionState, processInfo, gitStatus } = useSettingsStore();
@@ -31,6 +46,18 @@ export const StatusTab: React.FC<StatusTabProps> = ({ onRefreshStats, onCompact 
   const tokens = sessionStats?.tokens;
   const ctx = sessionStats?.contextUsage;
   const percent = typeof ctx?.percent === 'number' ? Math.min(100, Math.max(0, ctx.percent)) : null;
+  const model = sessionState?.model;
+  const modelCost = model?.cost;
+  const sortedTiers = [...(modelCost?.tiers ?? [])].sort(
+    (a, b) => a.inputTokensAbove - b.inputTokensAbove
+  );
+  const hasModelPricing =
+    Boolean(modelCost) &&
+    ((modelCost?.input ?? 0) > 0 ||
+      (modelCost?.output ?? 0) > 0 ||
+      (modelCost?.cacheRead ?? 0) > 0 ||
+      (modelCost?.cacheWrite ?? 0) > 0 ||
+      sortedTiers.length > 0);
 
   const progressColor =
     percent === null
@@ -139,15 +166,79 @@ export const StatusTab: React.FC<StatusTabProps> = ({ onRefreshStats, onCompact 
         )}
       </section>
 
-      {/* Estimated Cost */}
-      <section className="p-3 rounded-lg bg-surface-0 border border-border-subtle flex items-center justify-between">
-        <span className="text-slate-500 dark:text-slate-400 font-medium flex items-center gap-1.5">
-          <DollarSign className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-          推定コスト (USD)
-        </span>
-        <span className="text-base font-mono font-semibold text-emerald-600 dark:text-emerald-400">
-          ${(sessionStats?.cost ?? 0).toFixed(4)}
-        </span>
+      {/* Estimated Cost & Model Pricing */}
+      <section className="p-3 rounded-lg bg-surface-0 border border-border-subtle space-y-2.5">
+        <div className="flex items-center justify-between">
+          <span className="text-slate-500 dark:text-slate-400 font-medium flex items-center gap-1.5">
+            <DollarSign className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+            推定コスト (USD)
+          </span>
+          <span className="text-base font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+            ${(sessionStats?.cost ?? 0).toFixed(4)}
+          </span>
+        </div>
+
+        <div className="pt-2 border-t border-border-subtle space-y-2">
+          <div className="flex items-center justify-between text-[11px]">
+            <span className="text-slate-500 dark:text-slate-400 font-medium">選択モデル単価</span>
+            <span className="text-[10px] text-slate-400 dark:text-slate-500 font-mono">
+              USD / 1M tokens
+            </span>
+          </div>
+
+          {!model ? (
+            <div className="text-[11px] text-slate-400 dark:text-slate-500">モデル未設定</div>
+          ) : !hasModelPricing ? (
+            <div className="text-[11px] text-slate-400 dark:text-slate-500">
+              無料 / 価格情報なし
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 gap-1.5 font-mono text-[11px]">
+                <div className="px-2 py-1 rounded bg-surface-1 border border-border-subtle flex items-center justify-between">
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400">Input</span>
+                  <span className="text-slate-900 dark:text-slate-100">
+                    {formatUnitPrice(modelCost?.input)}
+                  </span>
+                </div>
+                <div className="px-2 py-1 rounded bg-surface-1 border border-border-subtle flex items-center justify-between">
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400">Output</span>
+                  <span className="text-slate-900 dark:text-slate-100">
+                    {formatUnitPrice(modelCost?.output)}
+                  </span>
+                </div>
+                <div className="px-2 py-1 rounded bg-surface-1 border border-border-subtle flex items-center justify-between">
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400">Cache R</span>
+                  <span className="text-emerald-700 dark:text-emerald-300">
+                    {formatUnitPrice(modelCost?.cacheRead)}
+                  </span>
+                </div>
+                <div className="px-2 py-1 rounded bg-surface-1 border border-border-subtle flex items-center justify-between">
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400">Cache W</span>
+                  <span className="text-sky-700 dark:text-sky-300">
+                    {formatUnitPrice(modelCost?.cacheWrite)}
+                  </span>
+                </div>
+              </div>
+
+              {sortedTiers.length > 0 && (
+                <div className="space-y-1 pt-1 text-[10px] text-slate-500 dark:text-slate-400 font-mono">
+                  {sortedTiers.map((tier) => (
+                    <div
+                      key={tier.inputTokensAbove}
+                      className="flex flex-wrap items-center justify-between gap-x-2"
+                    >
+                      <span>&gt; {formatTokenThreshold(tier.inputTokensAbove)} tokens</span>
+                      <span>
+                        In {formatUnitPrice(tier.input)} · Out {formatUnitPrice(tier.output)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </div>
       </section>
 
       {/* Environment info */}
