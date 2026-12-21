@@ -24,7 +24,11 @@ import { SessionTitleBar } from './components/center-pane/SessionTitleBar';
 import { InspectorTabs } from './components/right-pane/InspectorTabs';
 import { SettingsModal } from './components/modals/SettingsModal';
 import { ExtensionUIDialogModal } from './components/modals/ExtensionUIDialogModal';
-import { formatSessionAsMarkdown } from './utils/export-utils';
+import {
+  buildAssistantMessageFileName,
+  formatAssistantMessageAsMarkdown,
+  formatSessionAsMarkdown
+} from './utils/export-utils';
 
 export const App: React.FC = () => {
   const theme = useSettingsStore((s) => s.settings.theme);
@@ -336,6 +340,25 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleDownloadAssistantMessage = async (message: AgentMessage, assistantIndex: number) => {
+    const content = formatAssistantMessageAsMarkdown(message);
+    if (!content.trim()) return;
+
+    const title = useSettingsStore.getState().sessionState?.sessionName;
+    const defaultFileName = buildAssistantMessageFileName(title, assistantIndex);
+
+    try {
+      const savedPath = await window.piApi.saveExportFile(defaultFileName, content, 'md');
+      if (savedPath) {
+        useInspectorStore.getState().pushToast(`Markdownを保存しました: ${savedPath}`, 'info');
+      }
+    } catch (err) {
+      useInspectorStore
+        .getState()
+        .pushToast(`Markdownの保存に失敗しました: ${(err as Error).message}`, 'error');
+    }
+  };
+
   // Prompt & Queue & Abort actions
   const handleSendPrompt = async (mode: 'normal' | 'steer' | 'followUp') => {
     const chat = useChatStore.getState();
@@ -508,6 +531,7 @@ export const App: React.FC = () => {
             <ChatHistory
               onEditAndResubmit={handleEditAndResubmit}
               onRegenerateLast={handleRegenerateLast}
+              onDownloadMessage={handleDownloadAssistantMessage}
             />
             <PromptComposer
               onSendPrompt={handleSendPrompt}

@@ -8,6 +8,7 @@ import {
   Wrench,
   RotateCcw,
   Pencil,
+  Download,
   AlertTriangle,
   Loader2
 } from 'lucide-react';
@@ -16,12 +17,14 @@ import { useChatStore, type StreamingContentBlock } from '../../stores/chat-stor
 import { isRenderableAgentMessage } from '@shared/stream-utils';
 import { useLayoutStore } from '../../stores/layout-store';
 import { useInspectorStore } from '../../stores/inspector-store';
+import { formatAssistantMessageAsMarkdown } from '../../utils/export-utils';
 import { PiLogo } from '../common/PiLogo';
 import { MarkdownRenderer } from './MarkdownRenderer';
 
 interface ChatHistoryProps {
   onEditAndResubmit: (userText: string) => Promise<void>;
   onRegenerateLast: () => Promise<void>;
+  onDownloadMessage: (message: AgentMessage, assistantIndex: number) => Promise<void>;
 }
 
 const ThinkingBlock: React.FC<{ thinking: string; defaultOpen?: boolean }> = ({
@@ -102,7 +105,8 @@ function getPlainUserText(msg: AgentMessage): string {
 
 export const ChatHistory: React.FC<ChatHistoryProps> = ({
   onEditAndResubmit,
-  onRegenerateLast
+  onRegenerateLast,
+  onDownloadMessage
 }) => {
   const { messages, streamingMessage, isStreaming, isCompacting, retryStatus, errorBanner } =
     useChatStore();
@@ -194,75 +198,94 @@ export const ChatHistory: React.FC<ChatHistoryProps> = ({
         </div>
       )}
 
-      {visibleMessages.map((msg, idx) => {
-        const role = String((msg as { role?: string }).role ?? 'assistant');
-        const isUser = role === 'user';
-        const isLastAssistant = !isUser && idx === visibleMessages.length - 1;
-        const stopReason = (msg as { stopReason?: string }).stopReason;
-        const errorMessage = (msg as { errorMessage?: string }).errorMessage;
+      {(() => {
+        let assistantCounter = 0;
+        return visibleMessages.map((msg, idx) => {
+          const role = String((msg as { role?: string }).role ?? 'assistant');
+          const isUser = role === 'user';
+          const assistantIndex = isUser ? 0 : ++assistantCounter;
+          const isLastAssistant = !isUser && idx === visibleMessages.length - 1;
+          const stopReason = (msg as { stopReason?: string }).stopReason;
+          const errorMessage = (msg as { errorMessage?: string }).errorMessage;
+          const canDownloadMarkdown =
+            !isUser && formatAssistantMessageAsMarkdown(msg).trim().length > 0;
+          const showEditAndFork = !isStreaming && isUser;
+          const showRegenerate = !isStreaming && isLastAssistant;
+          const hasActions = showEditAndFork || canDownloadMarkdown || showRegenerate;
 
-        return (
-          <div
-            key={idx}
-            className={`group flex gap-3 ${isUser ? 'justify-end' : 'justify-start'}`}
-          >
-            {!isUser && (
-              <div className="w-7 h-7 rounded-lg bg-blue-600/15 dark:bg-blue-600/20 border border-blue-500/30 flex items-center justify-center shrink-0 mt-0.5">
-                <Bot className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-              </div>
-            )}
-
+          return (
             <div
-              className={`max-w-[88%] rounded-xl px-3.5 py-2.5 ${
-                isUser
-                  ? 'bg-blue-600/10 dark:bg-blue-600/20 border border-blue-500/35 text-slate-900 dark:text-slate-100'
-                  : 'bg-surface-1 border border-border-subtle text-slate-800 dark:text-slate-200 flex-1'
-              }`}
+              key={idx}
+              className={`group flex gap-3 ${isUser ? 'justify-end' : 'justify-start'}`}
             >
-              {renderContentBlocks((msg as { content?: unknown }).content)}
-
-              {(stopReason === 'error' || errorMessage) && (
-                <div className="mt-2 p-2 rounded bg-rose-500/10 border border-rose-500/30 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-1.5">
-                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                  <span>{errorMessage || 'Assistant response ended with an error'}</span>
+              {!isUser && (
+                <div className="w-7 h-7 rounded-lg bg-blue-600/15 dark:bg-blue-600/20 border border-blue-500/30 flex items-center justify-center shrink-0 mt-0.5">
+                  <Bot className="w-4 h-4 text-blue-600 dark:text-blue-400" />
                 </div>
               )}
 
-              {/* Message action bar */}
-              {!isStreaming && (
-                <div className="mt-1.5 flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                  {isUser && (
-                    <button
-                      onClick={() => void onEditAndResubmit(getPlainUserText(msg))}
-                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-surface-3 text-[11px] text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100"
-                      title="このメッセージからフォークして編集・再送信"
-                    >
-                      <Pencil className="w-3 h-3" />
-                      Edit &amp; Fork
-                    </button>
-                  )}
-                  {isLastAssistant && (
-                    <button
-                      onClick={() => void onRegenerateLast()}
-                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-surface-3 text-[11px] text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100"
-                      title="直前のプロンプトを再生成"
-                    >
-                      <RotateCcw className="w-3 h-3" />
-                      Regenerate
-                    </button>
-                  )}
+              <div
+                className={`max-w-[88%] rounded-xl px-3.5 py-2.5 ${
+                  isUser
+                    ? 'bg-blue-600/10 dark:bg-blue-600/20 border border-blue-500/35 text-slate-900 dark:text-slate-100'
+                    : 'bg-surface-1 border border-border-subtle text-slate-800 dark:text-slate-200 flex-1'
+                }`}
+              >
+                {renderContentBlocks((msg as { content?: unknown }).content)}
+
+                {(stopReason === 'error' || errorMessage) && (
+                  <div className="mt-2 p-2 rounded bg-rose-500/10 border border-rose-500/30 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    <span>{errorMessage || 'Assistant response ended with an error'}</span>
+                  </div>
+                )}
+
+                {/* Message action bar */}
+                {hasActions && (
+                  <div className="mt-1.5 flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                    {showEditAndFork && (
+                      <button
+                        onClick={() => void onEditAndResubmit(getPlainUserText(msg))}
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-surface-3 text-[11px] text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100"
+                        title="このメッセージからフォークして編集・再送信"
+                      >
+                        <Pencil className="w-3 h-3" />
+                        Edit &amp; Fork
+                      </button>
+                    )}
+                    {canDownloadMarkdown && (
+                      <button
+                        onClick={() => void onDownloadMessage(msg, assistantIndex)}
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-surface-3 text-[11px] text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100"
+                        title="この応答をMarkdownでダウンロード"
+                      >
+                        <Download className="w-3 h-3" />
+                        Markdown
+                      </button>
+                    )}
+                    {showRegenerate && (
+                      <button
+                        onClick={() => void onRegenerateLast()}
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-surface-3 text-[11px] text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100"
+                        title="直前のプロンプトを再生成"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        Regenerate
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {isUser && (
+                <div className="w-7 h-7 rounded-lg bg-surface-2 border border-border-strong flex items-center justify-center shrink-0 mt-0.5">
+                  <User className="w-4 h-4 text-slate-600 dark:text-slate-300" />
                 </div>
               )}
             </div>
-
-            {isUser && (
-              <div className="w-7 h-7 rounded-lg bg-surface-2 border border-border-strong flex items-center justify-center shrink-0 mt-0.5">
-                <User className="w-4 h-4 text-slate-600 dark:text-slate-300" />
-              </div>
-            )}
-          </div>
-        );
-      })}
+          );
+        });
+      })()}
 
       {/* Live Streaming Assistant Message */}
       {streamingMessage && (
