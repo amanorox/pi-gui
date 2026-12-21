@@ -18,6 +18,10 @@ import {
   recordRecentProject,
   removeRecentProject
 } from '../../src/main/config/recent-projects';
+import {
+  buildAssistantMessageFileName,
+  formatAssistantMessageAsMarkdown
+} from '../../src/shared/export-utils';
 
 describe('Strict JSONL stream reader', () => {
   it('splits ONLY on LF and preserves U+2028 / U+2029 inside JSON strings', async () => {
@@ -315,5 +319,32 @@ describe('FileTreeService performance & ignore filtering', () => {
       await svc.dispose();
       await fs.rm(tmpDir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('Assistant message Markdown export', () => {
+  it('formats assistant message blocks as Markdown', () => {
+    const msg = {
+      role: 'assistant',
+      content: [
+        { type: 'thinking', thinking: 'Check details' },
+        { type: 'text', text: '# Summary\n\nAll done.' },
+        { type: 'toolCall', id: 'tc-1', name: 'read', arguments: { path: 'README.md' } }
+      ]
+    } as any;
+
+    const md = formatAssistantMessageAsMarkdown(msg);
+    expect(md).toContain('<details><summary>Thinking</summary>\n\nCheck details\n\n</details>');
+    expect(md).toContain('# Summary\n\nAll done.');
+    expect(md).toContain('> Tool Call: `read`');
+  });
+
+  it('builds safe default filenames for Japanese, special-character, and empty session names', () => {
+    expect(buildAssistantMessageFileName('設計レビュー / v1:2', 2)).toBe(
+      '設計レビュー_v1_2-response-2.md'
+    );
+    expect(buildAssistantMessageFileName('   ', 1)).toBe('pi-session-response-1.md');
+    expect(buildAssistantMessageFileName(undefined, 3)).toBe('pi-session-response-3.md');
+    expect(buildAssistantMessageFileName('...', 0)).toBe('pi-session-response-1.md');
   });
 });
